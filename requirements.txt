@@ -1,0 +1,3 @@
+# Harnesses under evaluation. The evaluator itself (hev/) uses only the standard library.
+# Aider may not support Python 3.14; create the venv with 3.12.
+aider-chat==0.86.2

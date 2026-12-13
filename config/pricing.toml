@@ -1,0 +1,23 @@
+# USD per million tokens. Anthropic usage categories are disjoint, so each
+# token is priced once. Cache writes: 1.25x input (5-minute TTL), 2x (1-hour).
+["anthropic/claude-sonnet-5-5"]
+input = 2.00
+output = 10.00          # includes thinking tokens
+cache_read = 0.10
+cache_write_5m = 2.50
+cache_write_1h = 4.00
+as_of = "2026-11-03"
+source = "Anthropic API pricing (first-party)"
+
+# Called by harnesses as a secondary model: Aider's weak model (commit
+# messages, chat summaries) and OpenCode's session titles.
+["anthropic/claude-haiku-5-5"]
+input = 0.10
+output = 0.50
+cache_read = 0.01
+cache_write_5m = 0.125
+cache_write_1h = 0.20
+long_context_threshold = 100000   # prompts above this are priced at long_context rates
+long_context = { input = 0.50, output = 2.50, cache_read = 0.05, cache_write_5m = 0.625, cache_write_1h = 1.00 }
+as_of = "2026-12-12"
+source = "Anthropic pricing (input/output); cache rates from the models.dev catalog bundled with OpenCode; 1h write assumed 2x input"

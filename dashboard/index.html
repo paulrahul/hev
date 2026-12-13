@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hev results</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #fbfbfa;
+    --surface: #ffffff;
+    --tint: #f3f3f1;
+    --line: #e4e4e1;
+    --grid: #ececea;
+    --text: #2b2b2b;
+    --text-2: #6f6f6b;
+    --text-3: #9a9a95;
+    --accent: #257de0;
+    --good: #0a7d1e;
+    --bad: #c23334;
+    --diff-add: #e7f5ea;
+    --diff-del: #fbeaea;
+    /* token categories: fixed order, validated (adjacent CVD ΔE ≥ 11.8) */
+    --c-input: #257de0;
+    --c-write: #f47230;
+    --c-read: #00b894;
+    --c-output: #f2a600;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #141414;
+      --surface: #191919;
+      --tint: #202020;
+      --line: #2e2e2e;
+      --grid: #262626;
+      --text: #e8e8e6;
+      --text-2: #a0a09b;
+      --text-3: #6f6f6b;
+      --accent: #338ced;
+      --good: #3cc152;
+      --bad: #eb6263;
+      --diff-add: #15301b;
+      --diff-del: #3a1c1c;
+      --c-input: #338ced;
+      --c-write: #e76624;
+      --c-read: #00a888;
+      --c-output: #d28e05;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "SF Pro Text", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--surface);
+  }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  header label { color: var(--text-2); display: flex; align-items: center; gap: 8px; }
+  select {
+    font: inherit; color: var(--text); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; min-width: 260px;
+  }
+  header .meta { color: var(--text-2); margin-left: auto; }
+  main { padding: 8px 28px 48px; max-width: 1400px; }
+  section { padding: 20px 0; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 12px; color: var(--text); }
+  h3 { font-size: 13px; font-weight: 600; margin: 20px 0 8px; }
+  .note { color: var(--text-2); font-size: 12px; margin: 8px 0 0; }
+  .muted { color: var(--text-3); }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 6px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  th { font-weight: 500; color: var(--text-2); font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tr.selectable { cursor: pointer; }
+  tr.selectable:hover td { background: var(--tint); }
+  tr.selected td { background: var(--tint); }
+  tr.selected td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  td button.link {
+    font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer;
+  }
+  .ok { color: var(--good); }
+  .fail { color: var(--bad); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 10px; color: var(--text-2); font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  svg text { fill: var(--text-2); font-size: 11px; }
+  svg .label { fill: var(--text); font-size: 12px; }
+  svg .grid { stroke: var(--grid); stroke-width: 1; }
+  svg .axis { stroke: var(--line); stroke-width: 1; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 24px; margin: 0; }
+  .facts div { border-left: 2px solid var(--line); padding-left: 10px; }
+  .facts dt { color: var(--text-2); font-size: 12px; }
+  .facts dd { margin: 2px 0 0; font-size: 15px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+  .files a { color: var(--accent); text-decoration: none; margin-right: 16px; }
+  .files a:hover { text-decoration: underline; }
+  details summary { cursor: pointer; color: var(--text-2); font-size: 12px; margin: 10px 0 6px; }
+  pre {
+    font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--tint);
+    border-radius: 4px; padding: 10px 12px; overflow: auto; max-height: 560px; margin: 0;
+  }
+  pre .add { background: var(--diff-add); display: block; }
+  pre .del { background: var(--diff-del); display: block; }
+  pre .hunk { color: var(--text-3); display: block; }
+  #tooltip {
+    position: fixed; pointer-events: none; display: none; z-index: 10;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+    padding: 6px 10px; font-size: 12px; min-width: 140px; max-width: 300px;
+  }
+  #tooltip b { font-weight: 600; display: block; margin-bottom: 2px; }
+  #tooltip .row { display: flex; justify-content: space-between; gap: 16px; color: var(--text-2); }
+  #tooltip .row span:last-child { color: var(--text); }
+  #tooltip .row span:first-child:empty { display: none; }
+  .empty { color: var(--text-2); padding: 40px 0; }
+  /* overview */
+  .lead { font-size: 15px; margin: 0 0 4px; }
+  .lead-note { color: var(--text-2); font-size: 12px; margin: 0 0 16px; }
+  .tag { font-size: 11px; font-weight: 500; color: var(--accent); margin-left: 6px; }
+  .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; margin-top: 8px; }
+  @media (max-width: 1000px) { .grid4 { grid-template-columns: 1fr; } }
+  .panel { padding: 18px 0 8px; border-top: 1px solid var(--line); }
+  .kicker { font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+  .takeaway { font-size: 14px; font-weight: 500; margin: 4px 0 10px; max-width: 60ch; }
+  .def {
+    display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
+    border: 1px solid var(--line); border-radius: 50%; font-size: 10px; line-height: 1; color: var(--text-2);
+    cursor: help; vertical-align: middle;
+  }
+  .def:focus { outline: 1px solid var(--accent); }
+  .unk { color: var(--text-3); border-bottom: 1px dotted var(--text-3); cursor: help; }
+  :root { --saved: #dcdcd8; }
+  @media (prefers-color-scheme: dark) { :root { --saved: #3a3a3a; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>hev results</h1>
+  <label>Experiment <select id="exp"></select></label>
+  <span class="meta" id="meta"></span>
+</header>
+<main id="main"><p class="empty">Loading…</p></main>
+<div id="tooltip" role="tooltip"></div>
+
+<script>
+const RESULTS = new URL("../results/", location.href);
+const CATS = [
+  { key: "input", label: "Uncached input", color: "var(--c-input)" },
+  { key: "write", label: "Cache write", color: "var(--c-write)" },
+  { key: "read", label: "Cache read", color: "var(--c-read)" },
+  { key: "output", label: "Output", color: "var(--c-output)" },
+];
+const state = { index: null, exp: null, runs: [], summary: null, insights: null, run: null };
+
+// ---------- formatting ----------
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const unknown = '<span class="muted">unknown</span>';
+const num = (v, d = 0) => v == null ? unknown : Number(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const usd = (v, d = 4) => v == null ? unknown : "$" + Number(v).toFixed(d);
+const pct = v => v == null ? unknown : (v * 100).toFixed(0) + "%";
+const compact = v => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + "k" : String(v);
+
+async function getJSON(path) {
+  const r = await fetch(new URL(path, RESULTS));
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+}
+async function getText(path) {
+  const r = await fetch(new URL(path, RESULTS));
+  return r.ok ? r.text() : null;
+}
+
+// ---------- tooltip ----------
+const tip = document.getElementById("tooltip");
+function showTip(ev, title, rows) {
+  tip.innerHTML = `<b>${esc(title)}</b>` + rows.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span>${v}</span></div>`).join("");
+  tip.style.display = "block";
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - pad;
+  if (y + h > innerHeight - 8) y = ev.clientY - h - pad;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+function bindTips(root, lookup) {
+  root.querySelectorAll("[data-tip]").forEach(el => {
+    el.addEventListener("mousemove", ev => { const t = lookup[el.dataset.tip]; showTip(ev, t.title, t.rows); });
+    el.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// ---------- chart helpers ----------
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+// Rectangle with the data end (right or top) rounded 4px; baseline end square.
+function barPath(x, y, w, h, dir, r = 4) {
+  r = Math.min(r, dir === "h" ? w : h, dir === "h" ? h / 2 : w / 2);
+  if (w <= 0 || h <= 0) return "";
+  if (dir === "h") return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+const legend = cats => `<div class="legend">${cats.map(c => `<span><i style="background:${c.color}"></i>${esc(c.label)}</span>`).join("")}</div>`;
+
+// Horizontal stacked bars: rows = [{label, values:{key:v}, tip}]
+// opts: W, labelW, endW (room for the end label). Rows may carry `note` (text instead of a bar),
+// `end` (custom end label) and `tip(cat, value, total)` (custom tooltip rows).
+function hStack(rows, cats, fmt, opts = {}) {
+  const W = opts.W || 900, labelW = opts.labelW || 210, endW = opts.endW || 70;
+  const rowH = 30, barH = 16, top = 4, axisH = 22;
+  const plotW = W - labelW - endW;
+  const max = niceMax(Math.max(0, ...rows.map(r => cats.reduce((s, c) => s + (r.values[c.key] || 0), 0))));
+  const H = top + rows.length * rowH + axisH;
+  const sx = v => (v / max) * plotW;
+  const lookup = {};
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img">`;
+  for (let i = 0; i <= 4; i++) {
+    const x = labelW + sx(max * i / 4);
+    s += `<line class="grid" x1="${x}" x2="${x}" y1="${top}" y2="${H - axisH}"/>`;
+    s += `<text x="${x}" y="${H - 6}" text-anchor="middle">${fmt(max * i / 4, true)}</text>`;
+  }
+  rows.forEach((r, i) => {
+    const y = top + i * rowH + (rowH - barH) / 2;
+    s += `<text class="label" x="${labelW - 10}" y="${y + barH / 2 + 4}" text-anchor="end">${esc(r.label)}</text>`;
+    const segs = cats.map(c => ({ c, v: r.values[c.key] || 0 })).filter(d => d.v > 0);
+    let x = labelW;
+    const total = segs.reduce((a, d) => a + d.v, 0);
+    if (r.note) {
+      s += `<text x="${labelW + 4}" y="${y + barH / 2 + 4}">${esc(r.note)}</text>`;
+      return;
+    }
+    segs.forEach((d, j) => {
+      const last = j === segs.length - 1;
+      const w = Math.max(sx(d.v) - (last ? 0 : 2), 1);
+      const id = `h${i}-${j}`;
+      lookup[id] = { title: `${r.label} · ${d.c.label}`, rows: r.tip ? r.tip(d.c, d.v, total)
+        : [[d.c.label, fmt(d.v)], ["Share", pct(d.v / total)], ["Total", fmt(total)]] };
+      s += last ? `<path d="${barPath(x, y, w, barH, "h")}" fill="${d.c.color}" data-tip="${id}"/>`
+                : `<rect x="${x}" y="${y}" width="${w}" height="${barH}" fill="${d.c.color}" data-tip="${id}"/>`;
+      x += sx(d.v);
+    });
+    s += `<text x="${labelW + sx(total) + 8}" y="${y + barH / 2 + 4}">${esc(r.end ?? fmt(total))}</text>`;
+  });
+  s += `<line class="axis" x1="${labelW}" x2="${labelW}" y1="${top}" y2="${H - axisH}"/></svg>`;
+  return { svg: s, lookup };
+}
+
+// Vertical stacked columns, one per inference call.
+function vStack(cols, cats) {
+  const W = 900, H = 240, left = 48, bottom = 26, top = 8;
+  const plotW = W - left - 8, plotH = H - top - bottom;
+  const max = niceMax(Math.max(1, ...cols.map(c => cats.reduce((s, k) => s + (c.values[k.key] || 0), 0))));
+  const step = plotW / Math.max(cols.length, 1);
+  const bw = Math.max(Math.min(step - 2, 28), 2);
+  const sy = v => (v / max) * plotH;
+  const lookup = {};
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img">`;
+  for (let i = 0; i <= 4; i++) {
+    const y = top + plotH - sy(max * i / 4);
+    s += `<line class="grid" x1="${left}" x2="${W - 8}" y1="${y}" y2="${y}"/>`;
+    s += `<text x="${left - 6}" y="${y + 4}" text-anchor="end">${compact(max * i / 4)}</text>`;
+  }
+  const labelEvery = Math.ceil(cols.length / 20);
+  cols.forEach((c, i) => {
+    const x = left + i * step + (step - bw) / 2;
+    let y = top + plotH;
+    const segs = cats.map(k => ({ k, v: c.values[k.key] || 0 })).filter(d => d.v > 0);
+    segs.forEach((d, j) => {
+      const last = j === segs.length - 1;
+      const h = Math.max(sy(d.v) - (last ? 0 : 2), 1);
+      y -= sy(d.v);
+      const yy = last ? y : y + 2;
+      s += last ? `<path d="${barPath(x, yy, bw, h, "v")}" fill="${d.k.color}"/>`
+                : `<rect x="${x}" y="${yy}" width="${bw}" height="${h}" fill="${d.k.color}"/>`;
+    });
+    lookup["v" + i] = c.tip;
+    // Hit target: full column height, wider than the mark.
+    s += `<rect x="${left + i * step}" y="${top}" width="${step}" height="${plotH}" fill="transparent" data-tip="v${i}"/>`;
+    if (i % labelEvery === 0) s += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${i + 1}</text>`;
+  });
+  s += `<line class="axis" x1="${left}" x2="${W - 8}" y1="${top + plotH}" y2="${top + plotH}"/></svg>`;
+  return { svg: s, lookup };
+}
+
+// ---------- data ----------
+function runCost(r) {
+  const c = r.usage.cost_usd;
+  return { input: c.input, write: c.cache_write_5m + c.cache_write_1h, read: c.cache_read, output: c.output };
+}
+const groupKey = r => `${r.harness} · ${r.task}`;
+
+async function loadIndex() {
+  try {
+    state.index = await getJSON("index.json");
+  } catch (e) {
+    document.getElementById("main").innerHTML =
+      `<p class="empty">No <code>results/index.json</code> yet. Run <code>python3 -m hev index</code> (or any <code>hev run</code>), then reload.</p>`;
+    return;
+  }
+  const sel = document.getElementById("exp");
+  sel.innerHTML = state.index.experiments.map(e => `<option value="${esc(e.name)}">${esc(e.name)} (${e.runs.length} run${e.runs.length === 1 ? "" : "s"})</option>`).join("");
+  sel.onchange = () => { location.hash = "exp=" + encodeURIComponent(sel.value); };
+  window.addEventListener("hashchange", route);
+  route();
+}
+
+function hashParams() {
+  return Object.fromEntries(location.hash.slice(1).split("&").filter(Boolean).map(p => p.split("=").map(decodeURIComponent)));
+}
+
+async function route() {
+  const exps = state.index.experiments;
+  if (!exps.length) { document.getElementById("main").innerHTML = `<p class="empty">No runs yet.</p>`; return; }
+  const p = hashParams();
+  const exp = exps.find(e => e.name === p.exp) || exps[0];
+  document.getElementById("exp").value = exp.name;
+  if (state.exp !== exp.name) {
+    state.exp = exp.name;
+    state.runs = await Promise.all(exp.runs.map(id => getJSON(`${exp.name}/${id}/run.json`)));
+    state.summary = exp.has_summary ? await getJSON(`${exp.name}/summary.json`) : null;
+    state.insights = await getJSON(`${exp.name}/insights.json`).catch(() => null);
+    renderExperiment();
+  }
+  const run = state.runs.find(r => r.run_id === p.run) || state.runs[0];
+  selectRun(run.run_id, false);
+}
+
+// ---------- overview ----------
+// Hover "?" definitions and "unknown" reasons share the chart tooltip.
+function bindDefs(root) {
+  root.querySelectorAll("[data-def]").forEach(el => {
+    const show = ev => showTip(ev, el.dataset.title || "", [["", esc(el.dataset.def)]]);
+    el.addEventListener("mousemove", show);
+    el.addEventListener("mouseleave", hideTip);
+    el.addEventListener("focus", () => {
+      const r = el.getBoundingClientRect();
+      show({ clientX: r.right, clientY: r.bottom });
+    });
+    el.addEventListener("blur", hideTip);
+  });
+}
+const defIcon = (ins, key, title) =>
+  `<span class="def" tabindex="0" data-title="${esc(title)}" data-def="${esc(ins.definitions[key] || "")}">?</span>`;
+const unk = reason => `<span class="unk" data-title="Unknown" data-def="${esc(reason)}">unknown</span>`;
+
+function overview(ins) {
+  const H = ins.harnesses;
+  const best = ins.best;
+  const small = { W: 470, labelW: 90, endW: 110 };
+  const one = color => [{ key: "v", label: "", color }];
+
+  // Scoreboard
+  const cell = (v, key, h) => v == null ? unk(h.unknown[key] || `Not reported by ${h.label}`) : v;
+  const score = `<div class="table-wrap"><table>
+    <thead><tr><th>Harness</th><th>Result</th>
+      <th class="num">Cost per success ${defIcon(ins, "cost_per_success", "Cost per success")}</th>
+      <th class="num">Time ${defIcon(ins, "time", "Time")}</th>
+      <th class="num">API calls ${defIcon(ins, "calls", "API calls")}</th>
+      <th class="num">Tool calls ${defIcon(ins, "tool_calls", "Tool calls")}</th>
+      <th class="num">Initial prompt ${defIcon(ins, "initial_prompt", "Initial prompt")}</th></tr></thead>
+    <tbody>${H.map(h => `<tr>
+      <td>${esc(h.label)}</td>
+      <td class="${h.successes === h.runs ? "ok" : "fail"}">${h.successes}/${h.runs} passed</td>
+      <td class="num">${h.cost_per_success == null ? '<span class="muted">no success</span>' : usd(h.cost_per_success)}${best.cheapest === h.harness ? '<span class="tag">Cheapest</span>' : ""}</td>
+      <td class="num">${h.wall_mean == null ? unk("Not recorded") : num(h.wall_mean, 0) + " s"}${best.fastest === h.harness ? '<span class="tag">Fastest</span>' : ""}</td>
+      <td class="num">${num(h.calls_mean, 1)}</td>
+      <td class="num">${cell(h.tool_calls_mean == null ? null : num(h.tool_calls_mean, 1), "tool_calls", h)}</td>
+      <td class="num">${h.initial_prompt_mean == null ? unk("Not recorded") : compact(Math.round(h.initial_prompt_mean)) + " tokens"}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+
+  // 1. Cost per successful task
+  const c1 = hStack(H.map(h => h.cost_per_success == null
+      ? { label: h.label, values: {}, note: "no successful run" }
+      : { label: h.label, values: { v: h.cost_per_success }, tip: () => [["Cost per success", usd(h.cost_per_success)], ["Runs", `${h.successes}/${h.runs} passed`]] }),
+    one("var(--c-input)"), (v, axis) => "$" + Number(v).toFixed(axis ? (v < 0.1 ? 3 : 2) : 3), small);
+
+  // 2. Where the money went
+  const bcolors = { new: "var(--c-input)", resent: "var(--c-read)", output: "var(--c-output)" };
+  const bcats = ins.buckets.map(b => ({ key: b.key, label: b.label[0].toUpperCase() + b.label.slice(1), color: bcolors[b.key] }));
+  const c2 = hStack(H.map(h => ({ label: h.label, values: h.buckets })), bcats,
+    (v, axis) => "$" + Number(v).toFixed(axis ? (v < 0.1 ? 3 : 2) : 4), small);
+
+  // 3. Time
+  const c3 = hStack(H.map(h => ({ label: h.label, values: { v: h.wall_mean || 0 },
+      tip: () => [["Time", num(h.wall_mean, 0) + " s"], ["API calls", num(h.calls_mean, 1)]] })),
+    one("var(--c-input)"), v => num(v, 0) + " s", small);
+
+  // 4. Caching: bar length = cost without caching; blue = paid, grey = saved
+  const anyExtra = H.some(h => h.caching && h.caching.input_cost > h.caching.input_cost_without_cache);
+  const ccats = [{ key: "paid", label: "Paid", color: "var(--c-input)" },
+                 { key: "saved", label: "Saved by caching", color: "var(--saved)" },
+                 ...(anyExtra ? [{ key: "extra", label: "Extra from cache writes", color: "var(--c-write)" }] : [])];
+  const c4 = hStack(H.map(h => {
+    const c = h.caching;
+    if (!c) return { label: h.label, values: {}, note: "not recorded for this run" };
+    const paid = Math.min(c.input_cost, c.input_cost_without_cache);
+    return {
+      label: h.label,
+      values: { paid, saved: Math.max(c.input_cost_without_cache - c.input_cost, 0), extra: Math.max(c.input_cost - c.input_cost_without_cache, 0) },
+      end: c.saved_share == null ? "" : (c.saved_share >= 0 ? `saved ${Math.round(c.saved_share * 100)}%` : `+${Math.round(-c.saved_share * 100)}%`),
+      tip: () => [["Prompt cost, paid", usd(c.input_cost)], ["Without caching", usd(c.input_cost_without_cache)],
+                  ["Saved", usd(c.saved)], ["Share saved", c.saved_share == null ? unknown : pct(c.saved_share)]],
+    };
+  }), ccats, (v, axis) => "$" + Number(v).toFixed(axis ? (v < 0.1 ? 3 : 2) : 4), small);
+
+  const panel = (id, kicker, defKey, takeaway, chart, leg = "") => `
+    <div class="panel">
+      <div class="kicker">${esc(kicker)} ${defKey ? defIcon(ins, defKey, kicker) : ""}</div>
+      <p class="takeaway">${esc(takeaway || "")}</p>
+      ${leg}
+      <div id="${id}">${chart.svg}</div>
+    </div>`;
+  const t = ins.takeaways;
+  const moneyLegend = `<div class="legend">${bcats.map(c => `<span><i style="background:${c.color}"></i>${esc(c.label)} ${defIcon(ins, c.key, c.label)}</span>`).join("")}</div>`;
+  const html = `
+    <section>
+      <h2>Overview</h2>
+      <p class="lead">${esc(t.result || "")}</p>
+      <p class="lead-note">${esc([`Same model for every harness (${ins.model}).`, t.caution].filter(Boolean).join(" "))}</p>
+      ${score}
+      <div class="grid4">
+        ${panel("ov-cost", "Cost per successful task", "cost_per_success", t.cost, c1)}
+        ${panel("ov-money", "Where the money went, per run", null, t.money, c2, moneyLegend)}
+        ${panel("ov-time", "Time to finish", "time", t.time, c3)}
+        ${panel("ov-cache", "What caching saved on prompt cost", "caching", t.cache, c4, legend(ccats))}
+      </div>
+    </section>`;
+  const bind = () => [["ov-cost", c1], ["ov-money", c2], ["ov-time", c3], ["ov-cache", c4]]
+    .forEach(([id, c]) => bindTips(document.getElementById(id), c.lookup));
+  return { html, bind };
+}
+
+// ---------- rendering ----------
+function renderExperiment() {
+  const runs = state.runs;
+  const first = runs[0];
+  document.getElementById("meta").textContent =
+    `${first.model.id} · effort ${first.model.effort ?? "default"} · ${new Date(first.started_at).toLocaleString()}`;
+
+  // Comparison table (from summary.json, else nothing)
+  const S = state.summary || [];
+  const comparison = `
+    <section>
+      <h2>Details by task</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Harness</th><th>Task</th><th class="num">Success</th><th class="num">Cost / success</th>
+          <th class="num">Mean cost</th><th class="num">Calls</th><th class="num">Tool calls</th><th class="num">Compactions</th>
+          <th class="num">Initial prompt</th><th class="num">Prompt tokens</th><th class="num">Output tokens</th>
+          <th class="num">Cache-read share</th><th class="num">Wall s</th></tr></thead>
+        <tbody>${S.map(s => `<tr>
+          <td>${esc(s.harness)}</td><td>${esc(s.task)}</td>
+          <td class="num">${s.successes}/${s.runs}</td>
+          <td class="num">${s.cost_per_success_usd == null ? '<span class="muted">n/a</span>' : usd(s.cost_per_success_usd)}</td>
+          <td class="num">${usd(s.cost_usd.mean)}</td><td class="num">${num(s.inference_calls.mean, 1)}</td>
+          <td class="num">${num(s.tool_calls.mean, 1)}</td><td class="num">${num(s.compactions.mean, 1)}</td>
+          <td class="num">${num(s.initial_prompt_tokens.mean)}</td><td class="num">${num(s.prompt_total.mean)}</td>
+          <td class="num">${num(s.output.mean)}</td><td class="num">${pct(s.cache_read_ratio.mean)}</td>
+          <td class="num">${num(s.wall_clock_s.mean, 1)}</td></tr>`).join("")}</tbody>
+      </table></div>
+      <p class="note">Means across repeats. Cost per success = all spend, failed runs included, ÷ successful runs. <span class="muted">unknown</span> = the harness does not expose it.</p>
+    </section>`;
+
+  // Mean cost by category per harness·task
+  const groups = {};
+  runs.forEach(r => (groups[groupKey(r)] ||= []).push(r));
+  const rows = Object.entries(groups).map(([label, rs]) => {
+    const values = {};
+    CATS.forEach(c => values[c.key] = rs.reduce((a, r) => a + runCost(r)[c.key], 0) / rs.length);
+    return { label, values };
+  });
+  const costChart = hStack(rows, CATS, (v, axis) => "$" + (axis ? Number(v).toFixed(v < 0.1 ? 3 : 2) : Number(v).toFixed(4)));
+
+  const runRows = runs.map(r => `<tr class="selectable" data-run="${esc(r.run_id)}">
+      <td><button class="link" data-run="${esc(r.run_id)}">${esc(r.run_id)}</button></td>
+      <td>${esc(r.harness_version)}</td>
+      <td class="${r.success ? "ok" : "fail"}">${r.success ? "Passed" : r.timed_out ? "Timed out" : "Failed"}</td>
+      <td class="num">${r.acceptance.tests_passed ?? "?"}/${r.acceptance.tests_total ?? "?"}</td>
+      <td class="num">${usd(r.usage.cost_usd.total)}</td>
+      <td class="num">${usd(r.native.native_cost_usd)}</td>
+      <td class="num">${num(r.usage.inference_calls)}</td>
+      <td class="num">${num(r.native.tool_calls)}</td>
+      <td class="num">${num(r.usage.tokens.prompt_total)}</td>
+      <td class="num">${num(r.usage.tokens.output)}</td>
+      <td class="num">${num(r.wall_clock_s, 1)}</td></tr>`).join("");
+
+  const ov = state.insights ? overview(state.insights) : { html: "", bind: () => {} };
+  document.getElementById("main").innerHTML = ov.html + comparison + `
+    <section>
+      <h2>Mean cost per run, by token category</h2>
+      ${legend(CATS)}
+      <div id="cost-chart">${costChart.svg}</div>
+    </section>
+    <section>
+      <h2>Runs</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Run</th><th>Version</th><th>Result</th><th class="num">Tests</th><th class="num">Cost</th>
+          <th class="num">Harness-reported cost</th><th class="num">Calls</th><th class="num">Tool calls</th>
+          <th class="num">Prompt tokens</th><th class="num">Output tokens</th><th class="num">Wall s</th></tr></thead>
+        <tbody id="run-rows">${runRows}</tbody>
+      </table></div>
+    </section>
+    <section id="detail"></section>`;
+  bindTips(document.getElementById("cost-chart"), costChart.lookup);
+  ov.bind();
+  bindDefs(document.getElementById("main"));
+  document.querySelectorAll("#run-rows tr").forEach(tr =>
+    tr.addEventListener("click", () => { location.hash = `exp=${encodeURIComponent(state.exp)}&run=${encodeURIComponent(tr.dataset.run)}`; }));
+}
+
+async function selectRun(runId, push = true) {
+  const r = state.runs.find(x => x.run_id === runId);
+  if (!r) return;
+  document.querySelectorAll("#run-rows tr").forEach(tr => tr.classList.toggle("selected", tr.dataset.run === runId));
+  const base = `${state.exp}/${runId}/`;
+  const el = document.getElementById("detail");
+  const u = r.usage, n = r.native, a = r.acceptance, t = u.tokens;
+  const fact = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+  const tools = n.tool_calls_by_name ? Object.entries(n.tool_calls_by_name).sort((x, y) => y[1] - x[1]) : null;
+
+  el.innerHTML = `
+    <h2>${esc(r.run_id)}</h2>
+    <dl class="facts">
+      ${fact("Result", `<span class="${r.success ? "ok" : "fail"}">${r.success ? "Passed" : r.timed_out ? "Timed out" : "Failed"}</span>`)}
+      ${fact("Tests", `${a.tests_passed ?? "?"}/${a.tests_total ?? "?"}`)}
+      ${fact("Cost", usd(u.cost_usd.total))}
+      ${fact("Harness-reported cost", usd(n.native_cost_usd))}
+      ${fact("Inference calls", num(u.inference_calls) + (u.failed_calls ? ` <span class="fail">(${u.failed_calls} failed)</span>` : ""))}
+      ${fact("Tool calls", num(n.tool_calls))}
+      ${fact("Compactions", num(n.compactions))}
+      ${fact("Retries", num(n.retries))}
+      ${fact("Initial prompt tokens", num(u.initial_prompt.tokens))}
+      ${fact("Largest prompt", num(u.max_prompt_tokens))}
+      ${fact("Cache-read share", pct(u.cache_read_ratio))}
+      ${fact("Wall clock", num(r.wall_clock_s, 1) + " s")}
+    </dl>
+
+    <h3>Prompt tokens per inference call</h3>
+    ${legend(CATS.slice(0, 3))}
+    <div id="call-chart"><p class="note">Loading proxy log…</p></div>
+    <details id="call-table"><summary>Show calls as a table</summary><div class="table-wrap"></div></details>
+
+    <div class="cols">
+      <div>
+        <h3>Tokens and cost</h3>
+        <table>
+          <thead><tr><th>Category</th><th class="num">Tokens</th><th class="num">Cost</th></tr></thead>
+          <tbody>
+            <tr><td>Uncached input</td><td class="num">${num(t.input)}</td><td class="num">${usd(u.cost_usd.input)}</td></tr>
+            <tr><td>Cache write</td><td class="num">${num(t.cache_write)}</td><td class="num">${usd(u.cost_usd.cache_write_5m + u.cost_usd.cache_write_1h)}</td></tr>
+            <tr><td>Cache read</td><td class="num">${num(t.cache_read)}</td><td class="num">${usd(u.cost_usd.cache_read)}</td></tr>
+            <tr><td>Output</td><td class="num">${num(t.output)}</td><td class="num">${usd(u.cost_usd.output)}</td></tr>
+            <tr><td>Reasoning (in output)</td><td class="num">${num(t.reasoning)}</td><td class="num"></td></tr>
+            <tr><td><b>Total</b></td><td class="num"><b>${num(t.prompt_total + t.output)}</b></td><td class="num"><b>${usd(u.cost_usd.total)}</b></td></tr>
+          </tbody>
+        </table>
+        <h3>Initial prompt</h3>
+        <table><tbody>
+          <tr><td>Tokens (system + tools + first message)</td><td class="num">${num(u.initial_prompt.tokens)}</td></tr>
+          <tr><td>System prompt chars</td><td class="num">${num(u.initial_prompt.system_chars)}</td></tr>
+          <tr><td>Tool schemas</td><td class="num">${num(u.initial_prompt.n_tools)} tools, ${num(u.initial_prompt.tools_chars)} chars</td></tr>
+          <tr><td>Messages chars</td><td class="num">${num(u.initial_prompt.messages_chars)}</td></tr>
+        </tbody></table>
+      </div>
+      <div>
+        <h3>Tool calls by name</h3>
+        ${tools ? `<table><tbody>${tools.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v}</td></tr>`).join("") || '<tr><td class="muted">none</td><td></td></tr>'}</tbody></table>` : `<p class="note">${unknown}</p>`}
+        ${r.work ? `<h3>Task</h3>
+        <table><tbody>
+          <tr><td>Task</td><td>${esc(r.work.task)}</td></tr>
+          <tr><td>Type</td><td>${esc(r.work.type)}</td></tr>
+          <tr><td>Project</td><td><code>${esc(r.work.project)}</code></td></tr>
+          <tr><td>Branch</td><td><code>${esc(r.work.branch)}</code></td></tr>
+          <tr><td>Changes</td><td>${!r.work.changed ? "None" : r.work.applied ? '<span class="ok">Applied to project</span>' : r.work.kept ? '<span class="fail">Kept, but could not apply</span>' : "Not kept"}</td></tr>
+          ${r.work.carried_over?.length ? `<tr><td>Carried over</td><td>${esc(r.work.carried_over.join(", "))}</td></tr>` : ""}
+          ${r.work.note ? `<tr><td>Note</td><td>${esc(r.work.note)}</td></tr>` : ""}
+        </tbody></table>` : ""}
+        <h3>Configuration</h3>
+        <table><tbody>
+          <tr><td>Harness</td><td>${esc(r.harness)} ${esc(r.harness_version)}</td></tr>
+          <tr><td>Model</td><td>${esc(r.model.id)} · effort ${esc(r.model.effort ?? "default")}</td></tr>
+          <tr><td>Harness options</td><td><code>${esc(JSON.stringify(r.harness_options))}</code></td></tr>
+          <tr><td>Repo snapshot</td><td><code>${esc(r.repo_commit.slice(0, 10))}</code></td></tr>
+          <tr><td>Acceptance</td><td><code>${esc(a.command)}</code></td></tr>
+        </tbody></table>
+        ${n.notes?.length ? `<p class="note">${n.notes.map(esc).join("<br>")}</p>` : ""}
+      </div>
+    </div>
+
+    <h3>Files</h3>
+    <p class="files">
+      ${["run.json", "proxy.jsonl", "first_request.json", "acceptance.log", "changes.patch",
+         ...r.turns.map((_, i) => `turn-${i}.stdout`), ...r.turns.map((_, i) => `turn-${i}.stderr`)]
+        .map(f => `<a href="${new URL(base + f, RESULTS)}" target="_blank">${f}</a>`).join("")}
+    </p>
+    <details id="diff"><summary>Changes made by the harness${r.diff_stat ? " · " + esc(r.diff_stat.split("\n").pop().trim()) : ""}</summary><pre>Loading…</pre></details>
+    <details id="acc"><summary>Acceptance log</summary><pre>Loading…</pre></details>`;
+
+  // Per-call chart from the proxy log
+  const log = await getText(base + "proxy.jsonl");
+  const calls = (log || "").split("\n").filter(Boolean).map(l => JSON.parse(l))
+    .filter(c => c.kind === "messages" && c.usage);
+  if (!calls.length) {
+    document.getElementById("call-chart").innerHTML = `<p class="note">No recorded calls.</p>`;
+  } else {
+    const cols = calls.map((c, i) => {
+      const us = c.usage;
+      const values = { input: us.input_tokens || 0, write: us.cache_creation_input_tokens || 0, read: us.cache_read_input_tokens || 0 };
+      const total = values.input + values.write + values.read;
+      const req = c.request || {};
+      return {
+        values,
+        tip: { title: `Call ${i + 1}${c.label ? " · " + c.label : ""}`, rows: [
+          ["Uncached input", num(values.input)], ["Cache write", num(values.write)], ["Cache read", num(values.read)],
+          ["Prompt total", num(total)], ["Output", num(us.output_tokens)],
+          ["Tool uses", num((c.content_blocks || {}).tool_use || 0)], ["New tool-result chars", num(req.new_tool_result_chars)],
+          ["Stop", esc(c.stop_reason ?? "?")], ["Duration", num(c.duration_s, 1) + " s"]] },
+        row: [i + 1, c.label ?? "", values.input, values.write, values.read, total, us.output_tokens, c.stop_reason, c.duration_s],
+      };
+    });
+    const ch = vStack(cols, CATS.slice(0, 3));
+    const chartEl = document.getElementById("call-chart");
+    chartEl.innerHTML = ch.svg + `<p class="note">One column per API call, in order. Hover for output tokens, tool uses and timing.</p>`;
+    bindTips(chartEl, ch.lookup);
+    document.querySelector("#call-table .table-wrap").innerHTML = `<table>
+      <thead><tr><th class="num">#</th><th>Label</th><th class="num">Uncached</th><th class="num">Cache write</th><th class="num">Cache read</th>
+        <th class="num">Prompt total</th><th class="num">Output</th><th>Stop</th><th class="num">Seconds</th></tr></thead>
+      <tbody>${cols.map(c => `<tr>${c.row.map((v, j) => `<td class="${[1, 7].includes(j) ? "" : "num"}">${typeof v === "number" ? num(v, j === 8 ? 1 : 0) : esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  // Lazy-load diff and acceptance log when opened
+  const lazy = (id, file, render) => {
+    const d = document.getElementById(id);
+    d.addEventListener("toggle", async () => {
+      if (!d.open || d.dataset.loaded) return;
+      d.dataset.loaded = 1;
+      const txt = await getText(base + file);
+      d.querySelector("pre").innerHTML = txt == null ? "Not found." : render(txt);
+    });
+  };
+  lazy("diff", "changes.patch", txt => txt.split("\n").map(l => {
+    const cls = l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : l.startsWith("@@") || l.startsWith("diff ") ? "hunk" : "";
+    return cls ? `<span class="${cls}">${esc(l)}</span>` : esc(l) + "\n";
+  }).join("") || "No changes.");
+  lazy("acc", "acceptance.log", esc);
+}
+
+loadIndex();
+</script>
+</body>
+</html>

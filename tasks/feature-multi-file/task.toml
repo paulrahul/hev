@@ -1,0 +1,28 @@
+[task]
+id = "feature-multi-file"
+scenario = "feature"          # 1. feature spanning several files
+description = "Add low-stock alerts across model, store, persistence and CLI."
+repo = "repo"
+turns = ["""
+Add low-stock alerts to this inventory package.
+
+1. Each item gets an optional integer `reorder_level` (default 0). It must be
+   loaded from and saved to the JSON data file; files without the field must
+   still load.
+2. Add `Inventory.low_stock()` returning the items whose quantity is at or
+   below their reorder level, considering only items with reorder_level > 0,
+   sorted by SKU.
+3. Add a `low-stock` CLI command (`python -m inventory.cli low-stock FILE`)
+   that prints one line per low-stock item as `<sku>\\t<name>\\t<quantity>/<reorder_level>`,
+   or `No low-stock items.` when there are none.
+
+Keep existing behaviour and tests passing, and add tests for the new behaviour.
+Run the tests with `python3 -m unittest discover -s tests`.
+"""]
+
+[acceptance]
+# Hidden tests are copied into _acceptance/ only after the harness finishes.
+hidden_tests = "acceptance"
+command = "python3 -m unittest discover -s tests -t . && python3 -m unittest discover -s _acceptance -t . -v"
+format = "unittest"
+timeout_s = 120

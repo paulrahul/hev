@@ -1,0 +1,25 @@
+# Default harness configurations, same model and limits for all.
+[experiment]
+name = "baseline"
+harnesses = ["pi", "aider", "opencode"]
+tasks = ["feature-multi-file"]
+model = "sonnet-5-5"
+repeats = 1
+turn_timeout_s = 900
+cooldown_s = 0          # set to 360 to let 5-minute prompt caches expire between runs
+
+[harness.pi]
+# bin = "pi"
+# extra_args = []
+# settings = {}         # merged into the per-run Pi settings.json (tuning experiments)
+
+[harness.aider]
+# bin = ".venv/bin/aider"          # default: the project's .venv, else PATH
+# weak_model = "claude-haiku-5-5"  # commit messages and chat summaries
+# model_settings_file = "..."      # replace hev's generated aider model settings
+# extra_args = []
+
+[harness.opencode]
+# bin = ".venv/node/node_modules/.bin/opencode"
+# config = {}                      # deep-merged into the per-run opencode.json (compaction, agents, ...)
+# extra_args = []

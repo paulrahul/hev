@@ -1,0 +1,17 @@
+# Settings for `hev work` (real tasks on your own projects).
+
+[work]
+# Each new task goes to the next harness in this list.
+harnesses = ["pi", "aider", "opencode"]
+model = "sonnet-5-5"
+
+# Same options as in experiment configs.
+[harness.pi]
+[harness.aider]
+[harness.opencode]
+
+# Per-project settings, keyed by the project's folder name.
+# [projects.myproject]
+# test_command = "npm test"          # run in the worktree after the session
+# setup_command = "npm ci"           # run in the worktree before the session
+# copy_files = [".env"]              # gitignored files the project needs; copied in, never applied back
