@@ -3,6 +3,8 @@
 Measures token use, actual inference cost and correctness of AI coding
 harnesses on identical tasks. Standard library only (Python 3.11+).
 
+Work in progress. See [WRITEUP.md](WRITEUP.md) for why it exists and a first look at results.
+
 ## Run
 
 ```bash
