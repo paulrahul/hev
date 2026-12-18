@@ -53,6 +53,24 @@ python3 -m hev work ~/path/to/project "add CSV export" --type feature
   checking they apply cleanly. If they don't, nothing is changed and the
   branch is left for you to merge.
 - The branch is kept unless there were no changes; the worktree is removed.
+- Each session's conversation is saved as `transcript.md` (linked in the
+  dashboard), since the harnesses' screens don't keep scroll history.
+
+**Switching harness mid-task.** After each response, hev offers to hand the
+rest of the task to the next harness, with the cost so far and the trade-offs:
+
+- Pi: a dialog inside Pi (a hev extension). "Switch" closes Pi.
+- OpenCode: a notice after each response; hev asks when you exit.
+- Aider: no hooks, so hev asks when you exit.
+
+Switching records this session, then starts the next harness on the same task
+from your working copy (say yes to applying the changes to build on them).
+"Don't ask again" lasts for the session; `ask_after_response = false` in
+`config/work.toml` turns it off.
+
+**If hev stops part way** after the harness started, the worktree is kept.
+Record it with `python3 -m hev work --finish results/work-<project>/<run>`.
+The rotation only moves on once a session is recorded.
 
 Per-project `test_command`, `setup_command` (e.g. `npm ci`, since worktrees
 have no `node_modules`) and `copy_files` (gitignored files such as `.env`)

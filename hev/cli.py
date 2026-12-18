@@ -33,8 +33,10 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("results_dir", type=Path, nargs="?")
     sub.add_parser("index", help="rebuild results/index.json for the dashboard")
     wk = sub.add_parser("work", help="do a real task on a project through the next harness in rotation")
-    wk.add_argument("project", type=Path, help="path inside a git repository")
-    wk.add_argument("task", help="short description of the task")
+    wk.add_argument("project", type=Path, nargs="?", help="path inside a git repository")
+    wk.add_argument("task", nargs="?", help="short description of the task")
+    wk.add_argument("--finish", type=Path, metavar="RUN_DIR",
+                    help="record a session that stopped part way (its worktree was kept)")
     wk.add_argument("--harness", help="use this harness instead of the next in rotation")
     wk.add_argument("--type", default="other", choices=["feature", "bug", "refactor", "other"])
     wk.add_argument("--test", help="test command to run afterwards (overrides config)")
@@ -54,9 +56,22 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "show":
         print(report.show(args.results_dir or report.latest_results_dir(results_root)))
     elif args.cmd == "work":
-        from .work import run_work
-        run_dir = run_work(args.project.expanduser().resolve(), args.task, args.harness, args.type, args.test,
-                           args.config)
+        from .work import finish_work, run_work
+        if args.finish:
+            target = args.finish
+            go = lambda: finish_work(args.finish, args.config, args.type, args.test)
+        elif args.project and args.task:
+            target = None
+            go = lambda: run_work(args.project.expanduser().resolve(), args.task, args.harness, args.type,
+                                  args.test, args.config)
+        else:
+            p.error("work needs a project and a task, or --finish RUN_DIR")
+        try:
+            run_dir = go()
+        except (KeyboardInterrupt, Exception) as e:
+            if target is not None and (Path(target) / "workspace").exists():
+                print(f"\n[hev] Not recorded ({type(e).__name__}). The worktree is kept; run --finish again.")
+            raise SystemExit(1) if isinstance(e, KeyboardInterrupt) else e
         print(f"[hev] recorded: {run_dir}")
     elif args.cmd == "index":
         print(report.write_index(results_root))

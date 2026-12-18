@@ -138,6 +138,52 @@
   .unk { color: var(--text-3); border-bottom: 1px dotted var(--text-3); cursor: help; }
   :root { --saved: #dcdcd8; }
   @media (prefers-color-scheme: dark) { :root { --saved: #3a3a3a; } }
+  header button {
+    font: inherit; color: var(--text); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 4px; padding: 4px 12px; cursor: pointer;
+  }
+  header button:hover { background: var(--tint); }
+  /* PDF summary: hidden on screen, the only thing shown when printing */
+  #print-report { display: none; }
+  @media print {
+    @page { margin: 16mm; }
+    body { background: #fff; }
+    header, main, #tooltip { display: none !important; }
+    #print-report {
+      display: block; color: #111; background: #fff;
+      font: 11pt/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+    }
+    #print-report h1 { font-size: 20pt; margin: 0 0 2pt; }
+    #print-report h2 { font-size: 13pt; margin: 18pt 0 6pt; padding-bottom: 3pt; border-bottom: 1px solid #bbb; }
+    #print-report .sub { color: #555; font-size: 9.5pt; margin: 0 0 10pt; }
+    #print-report .lead { font-size: 12pt; margin: 8pt 0 4pt; }
+    #print-report ul { margin: 6pt 0 10pt; padding-left: 16pt; }
+    #print-report table { width: 100%; border-collapse: collapse; font-size: 10pt; margin: 6pt 0; }
+    #print-report th, #print-report td { padding: 4pt 8pt; border-bottom: 1px solid #ddd; text-align: left; }
+    #print-report th { color: #555; font-weight: 600; }
+    #print-report .num { text-align: right; }
+    #print-report .ok { color: #0a7d1e; }
+    #print-report .fail { color: #c23334; }
+    #print-report .muted { color: #777; }
+    #print-report .pagebreak { break-before: page; }
+    #print-report tr { break-inside: avoid; }
+    /* always light colours on paper, even if the screen is in dark mode */
+    #print-report {
+      --text: #2b2b2b; --text-2: #555; --text-3: #888; --line: #ddd; --grid: #e8e8e5; --saved: #dcdcd8;
+      --c-input: #257de0; --c-write: #f47230; --c-read: #00b894; --c-output: #f2a600;
+      print-color-adjust: exact; -webkit-print-color-adjust: exact;
+    }
+    #print-report svg text { fill: var(--text-2); font-size: 11px; }
+    #print-report svg .label { fill: var(--text); font-size: 12px; }
+    #print-report svg .grid { stroke: var(--grid); }
+    #print-report svg .axis { stroke: #bbb; }
+    #print-report .chart { break-inside: avoid; margin: 10pt 0 14pt; }
+    #print-report .chart h3 { font-size: 11pt; margin: 0 0 2pt; }
+    #print-report .chart p { margin: 0 0 4pt; font-size: 9.5pt; color: #555; }
+    #print-report .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 0 4pt; color: #555; font-size: 9pt; }
+    #print-report .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    #print-report .legend i { width: 9px; height: 9px; display: inline-block; }
+  }
 </style>
 </head>
 <body>
@@ -145,9 +191,11 @@
   <h1>hev results</h1>
   <label>Experiment <select id="exp"></select></label>
   <span class="meta" id="meta"></span>
+  <button id="pdf" type="button" title="Open a concise summary of this report and all reports, ready to save as PDF">Download PDF</button>
 </header>
 <main id="main"><p class="empty">Loading…</p></main>
 <div id="tooltip" role="tooltip"></div>
+<div id="print-report"></div>
 
 <script>
 const RESULTS = new URL("../results/", location.href);
@@ -352,30 +400,9 @@ const defIcon = (ins, key, title) =>
   `<span class="def" tabindex="0" data-title="${esc(title)}" data-def="${esc(ins.definitions[key] || "")}">?</span>`;
 const unk = reason => `<span class="unk" data-title="Unknown" data-def="${esc(reason)}">unknown</span>`;
 
-function overview(ins) {
+function overviewCharts(ins, small = { W: 470, labelW: 90, endW: 110 }) {
   const H = ins.harnesses;
-  const best = ins.best;
-  const small = { W: 470, labelW: 90, endW: 110 };
   const one = color => [{ key: "v", label: "", color }];
-
-  // Scoreboard
-  const cell = (v, key, h) => v == null ? unk(h.unknown[key] || `Not reported by ${h.label}`) : v;
-  const score = `<div class="table-wrap"><table>
-    <thead><tr><th>Harness</th><th>Result</th>
-      <th class="num">Cost per success ${defIcon(ins, "cost_per_success", "Cost per success")}</th>
-      <th class="num">Time ${defIcon(ins, "time", "Time")}</th>
-      <th class="num">API calls ${defIcon(ins, "calls", "API calls")}</th>
-      <th class="num">Tool calls ${defIcon(ins, "tool_calls", "Tool calls")}</th>
-      <th class="num">Initial prompt ${defIcon(ins, "initial_prompt", "Initial prompt")}</th></tr></thead>
-    <tbody>${H.map(h => `<tr>
-      <td>${esc(h.label)}</td>
-      <td class="${h.successes === h.runs ? "ok" : "fail"}">${h.successes}/${h.runs} passed</td>
-      <td class="num">${h.cost_per_success == null ? '<span class="muted">no success</span>' : usd(h.cost_per_success)}${best.cheapest === h.harness ? '<span class="tag">Cheapest</span>' : ""}</td>
-      <td class="num">${h.wall_mean == null ? unk("Not recorded") : num(h.wall_mean, 0) + " s"}${best.fastest === h.harness ? '<span class="tag">Fastest</span>' : ""}</td>
-      <td class="num">${num(h.calls_mean, 1)}</td>
-      <td class="num">${cell(h.tool_calls_mean == null ? null : num(h.tool_calls_mean, 1), "tool_calls", h)}</td>
-      <td class="num">${h.initial_prompt_mean == null ? unk("Not recorded") : compact(Math.round(h.initial_prompt_mean)) + " tokens"}</td>
-    </tr>`).join("")}</tbody></table></div>`;
 
   // 1. Cost per successful task
   const c1 = hStack(H.map(h => h.cost_per_success == null
@@ -411,6 +438,33 @@ function overview(ins) {
                   ["Saved", usd(c.saved)], ["Share saved", c.saved_share == null ? unknown : pct(c.saved_share)]],
     };
   }), ccats, (v, axis) => "$" + Number(v).toFixed(axis ? (v < 0.1 ? 3 : 2) : 4), small);
+
+  return { c1, c2, c3, c4, bcats, ccats };
+}
+
+function overview(ins) {
+  const H = ins.harnesses;
+  const best = ins.best;
+  const { c1, c2, c3, c4, bcats, ccats } = overviewCharts(ins);
+
+  // Scoreboard
+  const cell = (v, key, h) => v == null ? unk(h.unknown[key] || `Not reported by ${h.label}`) : v;
+  const score = `<div class="table-wrap"><table>
+    <thead><tr><th>Harness</th><th>Result</th>
+      <th class="num">Cost per success ${defIcon(ins, "cost_per_success", "Cost per success")}</th>
+      <th class="num">Time ${defIcon(ins, "time", "Time")}</th>
+      <th class="num">API calls ${defIcon(ins, "calls", "API calls")}</th>
+      <th class="num">Tool calls ${defIcon(ins, "tool_calls", "Tool calls")}</th>
+      <th class="num">Initial prompt ${defIcon(ins, "initial_prompt", "Initial prompt")}</th></tr></thead>
+    <tbody>${H.map(h => `<tr>
+      <td>${esc(h.label)}</td>
+      <td class="${h.successes === h.runs ? "ok" : "fail"}">${h.successes}/${h.runs} passed</td>
+      <td class="num">${h.cost_per_success == null ? '<span class="muted">no success</span>' : usd(h.cost_per_success)}${best.cheapest === h.harness ? '<span class="tag">Cheapest</span>' : ""}</td>
+      <td class="num">${h.wall_mean == null ? unk("Not recorded") : num(h.wall_mean, 0) + " s"}${best.fastest === h.harness ? '<span class="tag">Fastest</span>' : ""}</td>
+      <td class="num">${num(h.calls_mean, 1)}</td>
+      <td class="num">${cell(h.tool_calls_mean == null ? null : num(h.tool_calls_mean, 1), "tool_calls", h)}</td>
+      <td class="num">${h.initial_prompt_mean == null ? unk("Not recorded") : compact(Math.round(h.initial_prompt_mean)) + " tokens"}</td>
+    </tr>`).join("")}</tbody></table></div>`;
 
   const panel = (id, kicker, defKey, takeaway, chart, leg = "") => `
     <div class="panel">
@@ -597,7 +651,7 @@ async function selectRun(runId, push = true) {
 
     <h3>Files</h3>
     <p class="files">
-      ${["run.json", "proxy.jsonl", "first_request.json", "acceptance.log", "changes.patch",
+      ${[...(r.work && r.work.transcript ? ["transcript.md"] : []), "run.json", "proxy.jsonl", "first_request.json", "acceptance.log", "changes.patch",
          ...r.turns.map((_, i) => `turn-${i}.stdout`), ...r.turns.map((_, i) => `turn-${i}.stderr`)]
         .map(f => `<a href="${new URL(base + f, RESULTS)}" target="_blank">${f}</a>`).join("")}
     </p>
@@ -652,6 +706,229 @@ async function selectRun(runId, push = true) {
   }).join("") || "No changes.");
   lazy("acc", "acceptance.log", esc);
 }
+
+// ---------- PDF summary (print to PDF) ----------
+// Per-harness totals from a list of run.json objects.
+function harnessStats(runs) {
+  const by = {};
+  runs.forEach(r => (by[r.harness] ||= []).push(r));
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  return Object.entries(by).map(([harness, rs]) => {
+    const successes = rs.filter(r => r.success).length;
+    const total = rs.reduce((a, r) => a + r.usage.cost_usd.total, 0);
+    return {
+      harness, runs: rs.length, successes, total,
+      perSuccess: successes ? total / successes : null,
+      wall: mean(rs.map(r => r.wall_clock_s).filter(v => v != null)),
+      calls: mean(rs.map(r => r.usage.inference_calls)),
+      // Mean cost per run by where it went (same buckets as the dashboard).
+      buckets: {
+        new: mean(rs.map(r => r.usage.cost_usd.input + r.usage.cost_usd.cache_write_5m + r.usage.cost_usd.cache_write_1h)),
+        resent: mean(rs.map(r => r.usage.cost_usd.cache_read)),
+        output: mean(rs.map(r => r.usage.cost_usd.output)),
+      },
+      // Caching: runs recorded before caching was tracked are left out and counted.
+      caching: (() => {
+        const cs = rs.map(r => r.usage.caching).filter(Boolean);
+        if (!cs.length) return null;
+        const sum = k => cs.reduce((a, c) => a + c[k], 0);
+        const without = sum("input_cost_without_cache_usd"), paid = sum("input_cost_usd"), saved = sum("saved_usd");
+        return { n: cs.length, paid, without, saved, share: without ? saved / without : null,
+                 total: sum("total_without_cache_usd") };
+      })(),
+      tokens: (() => {
+        const t = { input: 0, write: 0, read: 0 };
+        rs.forEach(r => { const k = r.usage.tokens || {}; t.input += k.input || 0; t.write += k.cache_write || 0; t.read += k.cache_read || 0; });
+        const all = t.input + t.write + t.read;
+        return { ...t, all, readShare: all ? t.read / all : null };
+      })(),
+    };
+  }).sort((a, b) => (a.perSuccess ?? Infinity) - (b.perSuccess ?? Infinity));
+}
+
+function harnessTable(stats) {
+  return `<table>
+    <thead><tr><th>Harness</th><th class="num">Passed</th><th class="num">Cost / success</th>
+      <th class="num">Total cost</th><th class="num">Avg time</th><th class="num">Avg API calls</th></tr></thead>
+    <tbody>${stats.map(s => `<tr>
+      <td>${esc(s.harness)}</td>
+      <td class="num ${s.successes === s.runs ? "ok" : "fail"}">${s.successes}/${s.runs}</td>
+      <td class="num">${s.perSuccess == null ? '<span class="muted">no success</span>' : usd(s.perSuccess)}</td>
+      <td class="num">${usd(s.total)}</td>
+      <td class="num">${s.wall == null ? unknown : num(s.wall, 0) + " s"}</td>
+      <td class="num">${num(s.calls, 1)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+// Caching across all runs: tokens, hit rate and prompt cost saved, per harness.
+function cachingTable(stats) {
+  const sh = v => v == null ? unknown : (v >= 0 ? pct(v) : "+" + pct(-v) + " extra");
+  return `<table>
+    <thead><tr><th>Harness</th><th class="num">Prompt tokens</th><th class="num">Cache-read share</th>
+      <th class="num">Prompt cost paid</th><th class="num">Without caching</th><th class="num">Saved</th><th class="num">Share saved</th></tr></thead>
+    <tbody>${stats.map(s => `<tr>
+      <td>${esc(s.harness)}</td>
+      <td class="num">${compact(s.tokens.all)}</td>
+      <td class="num">${pct(s.tokens.readShare)}</td>
+      ${s.caching ? `<td class="num">${usd(s.caching.paid)}</td><td class="num">${usd(s.caching.without)}</td>
+        <td class="num">${usd(s.caching.saved)}</td><td class="num">${sh(s.caching.share)}</td>`
+        : `<td class="num" colspan="4">${unknown}</td>`}</tr>`).join("")}</tbody></table>`;
+}
+
+async function loadAllRuns() {
+  if (state.allRuns) return state.allRuns;
+  const out = [];
+  await Promise.all(state.index.experiments.map(async e => {
+    const runs = await Promise.all(e.runs.map(id => getJSON(`${e.name}/${id}/run.json`).catch(() => null)));
+    out.push({ name: e.name, runs: runs.filter(Boolean) });
+  }));
+  out.sort((a, b) => b.name.localeCompare(a.name));
+  return (state.allRuns = out);
+}
+
+// A titled chart block for the PDF.
+const pdfChart = (title, text, chart, leg = "") =>
+  `<div class="chart"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}${leg}${chart.svg}</div>`;
+
+// Pass / fail runs per harness, as stacked bars.
+function passFailChart(stats, opts) {
+  const cats = [{ key: "ok", label: "Passed", color: "var(--c-read)" }, { key: "bad", label: "Failed", color: "var(--c-write)" }];
+  const c = hStack(stats.map(s => ({ label: s.harness, values: { ok: s.successes, bad: s.runs - s.successes },
+    end: `${s.successes}/${s.runs}` })), cats, (v, axis) => axis ? String(Math.round(v)) : String(v), opts);
+  return { chart: c, leg: legend(cats) };
+}
+
+async function downloadPdf() {
+  if (!state.exp) return;
+  const btn = document.getElementById("pdf");
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = "Preparing…";
+  try {
+    const all = await loadAllRuns();
+    const runs = state.runs;
+    const ins = state.insights;
+    const first = runs[0];
+    const cur = harnessStats(runs);
+    const cheapest = cur.find(s => s.perSuccess != null);
+    const fastest = [...cur].filter(s => s.wall != null).sort((a, b) => a.wall - b.wall)[0];
+    const notes = [
+      cheapest && `Cheapest per successful task: ${cheapest.harness} (${usd(cheapest.perSuccess)}).`,
+      fastest && `Fastest: ${fastest.harness} (${num(fastest.wall, 0)} s on average).`,
+      ins?.takeaways?.caution,
+    ].filter(Boolean);
+
+    const allRuns = all.flatMap(e => e.runs);
+    const agg = harnessStats(allRuns);
+    const expRows = all.map(e => {
+      const ok = e.runs.filter(r => r.success).length;
+      const cost = e.runs.reduce((a, r) => a + r.usage.cost_usd.total, 0);
+      const hs = [...new Set(e.runs.map(r => r.harness))].join(", ");
+      return `<tr><td>${esc(e.name)}</td><td>${esc(hs)}</td>
+        <td class="num ${ok === e.runs.length ? "ok" : "fail"}">${ok}/${e.runs.length}</td><td class="num">${usd(cost)}</td></tr>`;
+    }).join("");
+
+    // Charts: the dashboard's overview charts for this report, redrawn wider for paper.
+    const wide = { W: 700, labelW: 110, endW: 110 };
+    let charts = "";
+    if (ins?.harnesses?.length) {
+      const t = ins.takeaways || {};
+      const o = overviewCharts(ins, wide);
+      const moneyLeg = legend(o.bcats);
+      const pf = passFailChart(cur, wide);
+      charts = pdfChart("Cost per successful task", t.cost, o.c1)
+        + pdfChart("Where the money went, per run", t.money, o.c2, moneyLeg)
+        + pdfChart("Time to finish", t.time, o.c3)
+        + pdfChart("What caching saved on prompt cost", t.cache, o.c4, legend(o.ccats))
+        + pdfChart("Runs passed and failed", "", pf.chart, pf.leg);
+    }
+
+    // Charts across every experiment.
+    const aggCost = hStack(agg.map(s => s.perSuccess == null
+        ? { label: s.harness, values: {}, note: "no successful run" }
+        : { label: s.harness, values: { v: s.perSuccess }, end: usd(s.perSuccess, 3) }),
+      [{ key: "v", label: "", color: "var(--c-input)" }], (v, axis) => "$" + Number(v).toFixed(axis ? 2 : 3), wide);
+    const aggPf = passFailChart(agg, wide);
+    const expCost = hStack(all.map(e => ({ label: e.name.length > 18 ? e.name.slice(0, 17) + "…" : e.name,
+        values: { v: e.runs.reduce((a, r) => a + r.usage.cost_usd.total, 0) } })),
+      [{ key: "v", label: "", color: "var(--c-output)" }], (v, axis) => "$" + Number(v).toFixed(axis ? 2 : 3), wide);
+    const fmtUsd = (v, axis) => "$" + Number(v).toFixed(axis ? (v < 0.1 ? 3 : 2) : 4);
+    const bcats = [{ key: "new", label: "New input", color: "var(--c-input)" },
+                   { key: "resent", label: "Re-sent (cache reads)", color: "var(--c-read)" },
+                   { key: "output", label: "Output", color: "var(--c-output)" }];
+    const aggMoney = hStack(agg.map(s => ({ label: s.harness, values: s.buckets })), bcats, fmtUsd, wide);
+    const aggTime = hStack(agg.map(s => ({ label: s.harness, values: { v: s.wall || 0 }, end: s.wall == null ? "" : num(s.wall, 0) + " s" })),
+      [{ key: "v", label: "", color: "var(--c-input)" }], v => num(v, 0) + " s", wide);
+    const withCache = agg.filter(s => s.caching);
+    const anyExtra = withCache.some(s => s.caching.paid > s.caching.without);
+    const ccats = [{ key: "paid", label: "Paid", color: "var(--c-input)" },
+                   { key: "saved", label: "Saved by caching", color: "var(--saved)" },
+                   ...(anyExtra ? [{ key: "extra", label: "Extra from cache writes", color: "var(--c-write)" }] : [])];
+    const aggCache = hStack(agg.map(s => !s.caching ? { label: s.harness, values: {}, note: "not recorded" } : {
+      label: s.harness,
+      values: { paid: Math.min(s.caching.paid, s.caching.without), saved: Math.max(s.caching.without - s.caching.paid, 0),
+                extra: Math.max(s.caching.paid - s.caching.without, 0) },
+      end: s.caching.share == null ? "" : (s.caching.share >= 0 ? `saved ${Math.round(s.caching.share * 100)}%` : `+${Math.round(-s.caching.share * 100)}%`),
+    }), ccats, fmtUsd, wide);
+    const tcats = [{ key: "input", label: "Uncached input", color: "var(--c-input)" },
+                   { key: "write", label: "Cache write", color: "var(--c-write)" },
+                   { key: "read", label: "Cache read", color: "var(--c-read)" }];
+    const aggTokens = hStack(agg.map(s => ({ label: s.harness, values: { input: s.tokens.input, write: s.tokens.write, read: s.tokens.read },
+      end: s.tokens.readShare == null ? "" : `${Math.round(s.tokens.readShare * 100)}% read` })), tcats,
+      (v, axis) => compact(Math.round(v)), wide);
+    const totSaved = withCache.reduce((a, s) => a + s.caching.saved, 0);
+    const totWithout = withCache.reduce((a, s) => a + s.caching.without, 0);
+    const cacheText = withCache.length
+      ? `Across all reports, caching ${totSaved >= 0 ? "saved" : "cost an extra"} ${usd(Math.abs(totSaved))} of ${usd(totWithout)} prompt cost (${totWithout ? Math.round(Math.abs(totSaved) / totWithout * 100) : 0}%).`
+        + (withCache.length < agg.length ? " Some harnesses have no caching data." : "")
+      : "";
+    const aggCharts = pdfChart("Cost per successful task, all reports", "Total spend including failed runs, divided by successful runs.", aggCost)
+      + pdfChart("Where the money went, per run, all reports", "Average cost of one run, split by where it went.", aggMoney, legend(bcats))
+      + pdfChart("Time to finish, all reports", "Average wall-clock time per run.", aggTime)
+      + pdfChart("What caching saved on prompt cost, all reports", cacheText, aggCache, legend(ccats))
+      + pdfChart("Prompt tokens by kind, all reports", "How much of what was sent came from the cache.", aggTokens, legend(tcats))
+      + pdfChart("Runs passed and failed, all reports", "", aggPf.chart, aggPf.leg)
+      + pdfChart("Spend per experiment", "", expCost);
+
+    document.getElementById("print-report").innerHTML = `
+      <h1>hev report</h1>
+      <p class="sub">${esc(state.exp)} · ${esc(first.model.id)} · effort ${esc(first.model.effort ?? "default")} ·
+        ${esc(new Date(first.started_at).toLocaleDateString())}</p>
+      <h2>This report</h2>
+      ${ins?.takeaways?.result ? `<p class="lead">${esc(ins.takeaways.result)}</p>` : ""}
+      ${harnessTable(cur)}
+      ${notes.length ? `<ul>${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      <p class="sub">${runs.length} run${runs.length === 1 ? "" : "s"}. Cost per success = all spend, failed runs included, ÷ successful runs.</p>
+      ${charts}
+
+      <div class="pagebreak"></div>
+      <h2>All reports so far</h2>
+      <p class="sub">${all.length} experiment${all.length === 1 ? "" : "s"}, ${allRuns.length} runs in total.</p>
+      ${harnessTable(agg)}
+      <h2>Caching, all reports</h2>
+      ${cachingTable(agg)}
+      <p class="sub">Prompt cost = uncached input + cache reads + cache writes. "Without caching" prices every prompt token as plain input.${agg.some(s => s.caching && s.caching.n < s.runs) ? " Runs recorded before caching was tracked are excluded from the cost figures." : ""}</p>
+      ${aggCharts}
+      <h2>Experiments</h2>
+      <table>
+        <thead><tr><th>Experiment</th><th>Harnesses</th><th class="num">Passed</th><th class="num">Cost</th></tr></thead>
+        <tbody>${expRows}</tbody>
+      </table>
+      <p class="sub">Generated ${esc(new Date().toLocaleString())} by the hev dashboard.</p>`;
+
+    // The document title becomes the suggested PDF file name.
+    const title = document.title;
+    document.title = `hev-${state.exp}`;
+    const restore = () => { document.title = title; window.removeEventListener("afterprint", restore); };
+    window.addEventListener("afterprint", restore);
+    window.print();
+  } catch (e) {
+    alert("Could not build the PDF summary: " + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+document.getElementById("pdf").addEventListener("click", downloadPdf);
 
 loadIndex();
 </script>

@@ -26,9 +26,10 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
-from .base import Adapter, NativeTelemetry, RunContext, TurnResult
+from .base import clip, Adapter, NativeTelemetry, RunContext, TurnResult
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / ".cache" / "opencode-config-template"
@@ -69,6 +70,7 @@ class OpenCodeAdapter(Adapter):
     def _env(self, ctx: RunContext) -> dict:
         env = dict(os.environ)
         env.update({k: str(v) for k, v in self._xdg(ctx).items()})
+        env.update(ctx.extra_env)
         return env
 
     def prepare(self, ctx: RunContext) -> None:
@@ -123,6 +125,9 @@ class OpenCodeAdapter(Adapter):
         return result
 
     def interactive(self, ctx: RunContext) -> TurnResult:
+        plugin_dir = self._xdg(ctx)["XDG_CONFIG_HOME"] / "opencode" / "plugin"
+        plugin_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(__file__).resolve().parent.parent / "harness_ext" / "opencode_hev.js", plugin_dir / "hev.js")
         argv = [self.bin, "-m", f"anthropic/{ctx.model['id']}"] + list(self.options.get("extra_args", []))
         result = self.run_attached(ctx, argv, self._env(ctx))
         self._save_template(ctx)
@@ -136,6 +141,30 @@ class OpenCodeAdapter(Adapter):
         except ValueError:
             return None
 
+    def transcript(self, ctx: RunContext) -> str | None:
+        out = []
+        for f in sorted((ctx.run_dir / "opencode" / "exports").glob("*.json")):
+            data = json.loads(f.read_text())
+            title = (data.get("info") or {}).get("title")
+            if title:
+                out.append(f"# {title}\n")
+            for m in data.get("messages", []):
+                role = (m.get("info") or {}).get("role")
+                for p in m.get("parts", []):
+                    t = p.get("type")
+                    if t == "text" and (p.get("text") or "").strip() and not p.get("synthetic"):
+                        out.append(f"## {'You' if role == 'user' else 'OpenCode'}\n\n{p['text'].strip()}\n")
+                    elif t == "tool":
+                        st = p.get("state") or {}
+                        inp = st.get("input") or {}
+                        shown = inp.get("command") or inp.get("filePath") or inp.get("description") or json.dumps(inp)[:300]
+                        out.append(f"**{p.get('tool', 'tool')}**: `{str(shown)[:300]}`\n")
+                        if st.get("output"):
+                            out.append(f"```\n{clip(str(st['output']))}\n```\n")
+                    elif t == "compaction":
+                        out.append("---\n*Context compacted.*\n")
+        return "\n".join(out) if out else None
+
     def collect(self, ctx: RunContext) -> NativeTelemetry:
         tel = NativeTelemetry(tool_calls=0, tool_calls_by_name={}, compactions=0, retries=None,
                               assistant_messages=0)
@@ -144,8 +173,16 @@ class OpenCodeAdapter(Adapter):
         sessions = self._cli_json(ctx, "session", "list", "--format", "json") or []
         exports_dir = ctx.run_dir / "opencode" / "exports"
         exports_dir.mkdir(parents=True, exist_ok=True)
+        if not sessions:
+            time.sleep(2)
+            sessions = self._cli_json(ctx, "session", "list", "--format", "json") or []
         for s in sessions:
-            data = self._cli_json(ctx, "export", s["id"])
+            data = None
+            for attempt in range(3):  # the export can fail right after the TUI exits
+                data = self._cli_json(ctx, "export", s["id"])
+                if data:
+                    break
+                time.sleep(2)
             if not data:
                 tel.notes.append(f"could not export session {s['id']}")
                 continue

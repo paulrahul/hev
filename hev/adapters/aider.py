@@ -106,6 +106,7 @@ class AiderAdapter(Adapter):
         env = dict(os.environ)
         env["ANTHROPIC_API_BASE"] = ctx.proxy_base_url
         env.pop("ANTHROPIC_BASE_URL", None)
+        env.update(ctx.extra_env)
         return env
 
     def run_turn(self, ctx: RunContext, prompt: str, turn_index: int) -> TurnResult:
@@ -117,6 +118,10 @@ class AiderAdapter(Adapter):
 
     def interactive(self, ctx: RunContext) -> TurnResult:
         return self.run_attached(ctx, self._args(ctx), self._env(ctx))
+
+    def transcript(self, ctx: RunContext) -> str | None:
+        f = ctx.run_dir / "aider" / "chat.history.md"
+        return f.read_text(errors="replace") if f.exists() else None
 
     def collect(self, ctx: RunContext) -> NativeTelemetry:
         tel = NativeTelemetry(tool_calls=None, compactions=None, retries=None, assistant_messages=0)

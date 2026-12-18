@@ -1,6 +1,20 @@
-.venv/
-.cache/
-results/
+# Python
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
+
+# Local state and outputs (run logs, proxy captures, reports)
+.cache/
+results/
+
+# Secrets
+.env
+.env.*
+
+# Tooling and OS
+node_modules/
+*.log
 .DS_Store
+.idea/
+.vscode/

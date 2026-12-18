@@ -140,6 +140,10 @@ class RecordingProxy:
     def set_label(self, label: str | None) -> None:
         self._label = label
 
+    # Optional callable returning a JSON-able dict, served at GET /__hev/status for harness
+    # extensions (Pi, OpenCode) to show the session's cost so far.
+    status_fn = None
+
     def start(self) -> "RecordingProxy":
         self._thread.start()
         return self
@@ -181,6 +185,14 @@ class RecordingProxy:
                 return self.rfile.read(n) if n else b""
 
             def do_GET(self):
+                if self.path == "/__hev/status":  # local only; never forwarded upstream
+                    body = json.dumps(proxy.status_fn() if proxy.status_fn else {}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 self._forward(b"")
 
             def do_POST(self):

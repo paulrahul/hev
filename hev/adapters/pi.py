@@ -18,8 +18,9 @@ import json
 import os
 import shutil
 import subprocess
+from pathlib import Path
 
-from .base import Adapter, NativeTelemetry, RunContext, TurnResult
+from .base import clip, Adapter, NativeTelemetry, RunContext, TurnResult
 
 EFFORT_TO_THINKING = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"}
 USAGE_KEYS = ["input", "output", "cacheRead", "cacheWrite"]
@@ -54,6 +55,7 @@ class PiAdapter(Adapter):
         env = dict(os.environ)
         env["PI_CODING_AGENT_DIR"] = str(self._agent_dir(ctx))
         env["PI_OFFLINE"] = "1"
+        env.update(ctx.extra_env)
         return env
 
     def _common_args(self, ctx: RunContext) -> list[str]:
@@ -81,7 +83,37 @@ class PiAdapter(Adapter):
         return self.run_process(ctx, argv, self._env(ctx), log_prefix=f"turn-{turn_index}")
 
     def interactive(self, ctx: RunContext) -> TurnResult:
-        return self.run_attached(ctx, [self.bin] + self._common_args(ctx), self._env(ctx))
+        ext = Path(__file__).resolve().parent.parent / "harness_ext" / "pi_hev.js"
+        return self.run_attached(ctx, [self.bin, "--extension", str(ext)] + self._common_args(ctx), self._env(ctx))
+
+    def transcript(self, ctx: RunContext) -> str | None:
+        out = []
+        for path in sorted((ctx.run_dir / "pi-sessions").rglob("*.jsonl")):
+            for e in _jsonl(path):
+                if e.get("type") == "compaction":
+                    out.append("---\n*Context compacted.*\n")
+                if e.get("type") != "message":
+                    continue
+                m = e.get("message") or {}
+                role, content = m.get("role"), m.get("content")
+                blocks = [{"type": "text", "text": content}] if isinstance(content, str) else (content or [])
+                if role == "user":
+                    text = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+                    if text:
+                        out.append(f"## You\n\n{text}\n")
+                elif role == "assistant":
+                    for b in blocks:
+                        if b.get("type") == "text" and b.get("text", "").strip():
+                            out.append(f"## Pi\n\n{b['text'].strip()}\n")
+                        elif b.get("type") == "toolCall":
+                            args = b.get("arguments") or {}
+                            shown = args.get("command") or args.get("path") or json.dumps(args)[:300]
+                            out.append(f"**{b.get('name', 'tool')}**: `{str(shown)[:300]}`\n")
+                elif role == "toolResult":
+                    text = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+                    if text.strip():
+                        out.append(f"```\n{clip(text)}\n```\n")
+        return "\n".join(out) if out else None
 
     def collect(self, ctx: RunContext) -> NativeTelemetry:
         tel = NativeTelemetry(tool_calls=0, tool_calls_by_name={}, compactions=0, retries=0,

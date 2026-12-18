@@ -4,6 +4,10 @@
 # Each new task goes to the next harness in this list.
 harnesses = ["pi", "aider", "opencode"]
 model = "sonnet-5-5"
+# After each response, offer to switch to the next harness for the rest of the task
+# (a dialog in Pi; a notice in OpenCode, then a question when you exit; on exit for Aider).
+# Set to false to stop being asked.
+ask_after_response = true
 
 # Same options as in experiment configs.
 [harness.pi]

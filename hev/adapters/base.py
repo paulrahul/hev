@@ -29,6 +29,7 @@ class RunContext:
     harness_options: dict    # [harness.<name>] table from the experiment config
     timeout_s: int
     secrets: list[str] = field(default_factory=list)  # values to redact from logs
+    extra_env: dict = field(default_factory=dict)      # set by hev work for its harness extensions
 
 
 @dataclass
@@ -86,15 +87,23 @@ class Adapter(ABC):
 
     @staticmethod
     def run_attached(ctx: RunContext, argv: list[str], env: dict) -> TurnResult:
-        """Run argv with the terminal attached. Ctrl-C goes to the harness, not to hev."""
+        """Run argv with the terminal attached. Ctrl-C goes to the harness, not to hev.
+
+        hev catches SIGINT with a no-op handler rather than ignoring it: an ignored
+        signal stays ignored in the child, a caught one is reset to default on exec,
+        so the harness still gets Ctrl-C normally."""
         import signal as _signal
         t0 = time.time()
-        old = _signal.signal(_signal.SIGINT, _signal.SIG_IGN)
+        old = _signal.signal(_signal.SIGINT, lambda *_: None)
         try:
             code = subprocess.call(argv, cwd=ctx.workspace, env=env)
         finally:
             _signal.signal(_signal.SIGINT, old)
         return TurnResult(exit_code=code, timed_out=False, duration_s=time.time() - t0)
+
+    def transcript(self, ctx: RunContext) -> str | None:
+        """The session's conversation as plain Markdown, or None if the harness keeps none."""
+        return None
 
     @staticmethod
     def redact(text: str, secrets: list[str]) -> str:
@@ -122,3 +131,11 @@ class Adapter(ABC):
         (ctx.run_dir / f"{log_prefix}.stdout").write_text(self.redact(out or "", ctx.secrets))
         (ctx.run_dir / f"{log_prefix}.stderr").write_text(self.redact(err or "", ctx.secrets))
         return TurnResult(exit_code=proc.returncode, timed_out=timed_out, duration_s=time.time() - t0)
+
+
+def clip(text: str, max_lines: int = 40) -> str:
+    """Shorten long tool output for transcripts."""
+    lines = (text or "").rstrip().splitlines()
+    if len(lines) <= max_lines:
+        return "\n".join(lines)
+    return "\n".join(lines[:max_lines] + [f"... ({len(lines) - max_lines} more lines)"])
